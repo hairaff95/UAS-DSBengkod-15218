@@ -334,15 +334,15 @@ st.markdown(f"""
 # 5 KPI Cards di bawah Banner
 k1, k2, k3, k4, k5 = st.columns(5, gap="small")
 with k1:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Model Terbaik</span>{icon("chevron-right", "98a2b3", 15)}</div><div class="kpi-bottom"><div class="kpi-left">{icon("cpu", "101828", 18)} <span>RF</span></div><span class="kpi-delta">Tuned</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Model Terbaik</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("cpu", "101828", 18)} <span>RF</span></div><span class="kpi-delta">Tuned</span></div></div>', unsafe_allow_html=True)
 with k2:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Accuracy</span>{icon("chevron-right", "98a2b3", 15)}</div><div class="kpi-bottom"><div class="kpi-left">{icon("check-square", "101828", 18)} <span>89.96%</span></div><span class="kpi-delta">5.000 uji</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Accuracy</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("check-square", "101828", 18)} <span>89.96%</span></div><span class="kpi-delta">5.000 uji</span></div></div>', unsafe_allow_html=True)
 with k3:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Precision</span>{icon("chevron-right", "98a2b3", 15)}</div><div class="kpi-bottom"><div class="kpi-left">{icon("target", "101828", 18)} <span>82.68%</span></div><span class="kpi-delta">Kelas 1</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Precision</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("target", "101828", 18)} <span>82.68%</span></div><span class="kpi-delta">Kelas 1</span></div></div>', unsafe_allow_html=True)
 with k4:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Recall</span>{icon("chevron-right", "98a2b3", 15)}</div><div class="kpi-bottom"><div class="kpi-left">{icon("activity", "101828", 18)} <span>75.82%</span></div><span class="kpi-delta">Kelas 1</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Recall</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("activity", "101828", 18)} <span>75.82%</span></div><span class="kpi-delta">Kelas 1</span></div></div>', unsafe_allow_html=True)
 with k5:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>F1-Score</span>{icon("chevron-right", "98a2b3", 15)}</div><div class="kpi-bottom"><div class="kpi-left">{icon("award", "101828", 18)} <span>79.10%</span></div><span class="kpi-delta">Utama</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>F1-Score</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("award", "101828", 18)} <span>79.10%</span></div><span class="kpi-delta">Utama</span></div></div>', unsafe_allow_html=True)
 
 grup_demografi = [
     'kode_kota', 'indeks_pembangunan_kota', 'jenis_kelamin',
@@ -378,21 +378,21 @@ if current_page == "Simulasi & Prediksi":
 
     with c1:
         with st.container(border=True):
-            st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("users", "1654ec", 16)}<span>Demografi & Pendidikan</span></div>{icon("chevron-right", "98a2b3", 15)}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("users", "1654ec", 16)}<span>Demografi & Pendidikan</span></div></div>', unsafe_allow_html=True)
             for col in grup_demografi:
                 if col in features:
                     user_input[col] = render_input(col, st, saved_row)
 
     with c2:
         with st.container(border=True):
-            st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("briefcase", "1654ec", 16)}<span>Pengalaman & Pekerjaan</span></div>{icon("chevron-right", "98a2b3", 15)}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("briefcase", "1654ec", 16)}<span>Pengalaman & Pekerjaan</span></div></div>', unsafe_allow_html=True)
             for col in grup_pekerjaan:
                 if col in features:
                     user_input[col] = render_input(col, st, saved_row)
 
     with c3:
         with st.container(border=True):
-            st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("graduation-cap", "1654ec", 16)}<span>Pelatihan & Aktivitas</span></div>{icon("chevron-right", "98a2b3", 15)}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("graduation-cap", "1654ec", 16)}<span>Pelatihan & Aktivitas</span></div></div>', unsafe_allow_html=True)
             for col in grup_pelatihan:
                 if col in features:
                     user_input[col] = render_input(col, st, saved_row)
