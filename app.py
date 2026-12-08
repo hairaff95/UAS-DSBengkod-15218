@@ -237,17 +237,20 @@ st.markdown("""
         margin-bottom: 1rem;
     }
 
-    /* Tombol utama di area konten */
-    section[data-testid="stMain"] div.stButton > button[kind="primary"] {
-        background-color: #1654ec;
-        border-color: #1654ec;
-        border-radius: 999px;
-        font-weight: 600;
+    /* Tombol utama di semua versi Streamlit */
+    div.stButton > button[kind="primary"],
+    div.stButton > button[data-testid="stBaseButton-primary"] {
+        background-color: #1654ec !important;
+        border-color: #1654ec !important;
+        color: #ffffff !important;
+        border-radius: 999px !important;
+        font-weight: 600 !important;
         padding: 0.55rem 1.25rem;
     }
-    section[data-testid="stMain"] div.stButton > button[kind="primary"]:hover {
-        background-color: #1244c4;
-        border-color: #1244c4;
+    div.stButton > button[kind="primary"]:hover,
+    div.stButton > button[data-testid="stBaseButton-primary"]:hover {
+        background-color: #1244c4 !important;
+        border-color: #1244c4 !important;
     }
 </style>
 """, unsafe_allow_html=True)
