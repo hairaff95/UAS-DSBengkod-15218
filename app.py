@@ -345,17 +345,17 @@ with k5:
     st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>F1-Score</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("award", "101828", 18)} <span>79.10%</span></div><span class="kpi-delta">Utama</span></div></div>', unsafe_allow_html=True)
 
 grup_demografi = [
-    'kode_kota', 'indeks_pembangunan_kota', 'jenis_kelamin',
-    'status_kuliah', 'pendidikan', 'jurusan', 'kegiatan_ekstrakurikuler'
+    'kode_kota', 'indeks_pembangunan_kota', 'jarak_rumah_ke_kantor_km',
+    'jenis_kelamin', 'status_kuliah', 'pendidikan', 'jurusan'
 ]
 grup_pekerjaan = [
     'pengalaman_relevan', 'lama_pengalaman_thn', 'jeda_pindah_kerja_thn',
     'ukuran_perusahaan', 'tipe_perusahaan', 'skor_kepuasan_kerja',
-    'persentase_kenaikan_gaji', 'estimasi_gaji_bulanan_juta', 'jarak_rumah_ke_kantor_km'
+    'persentase_kenaikan_gaji', 'estimasi_gaji_bulanan_juta'
 ]
 grup_pelatihan = [
     'jam_pelatihan', 'skor_tes_awal', 'jumlah_modul_selesai',
-    'sumber_info', 'akses_lamaran_linkedin', 'sertifikasi_it'
+    'sumber_info', 'akses_lamaran_linkedin', 'sertifikasi_it', 'kegiatan_ekstrakurikuler'
 ]
 
 def render_input(col, container, saved_row):
@@ -377,21 +377,21 @@ if current_page == "Simulasi & Prediksi":
     c1, c2, c3 = st.columns(3, gap="medium")
 
     with c1:
-        with st.container(border=True):
+        with st.container(border=True, height=760):
             st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("users", "1654ec", 16)}<span>Demografi & Pendidikan</span></div></div>', unsafe_allow_html=True)
             for col in grup_demografi:
                 if col in features:
                     user_input[col] = render_input(col, st, saved_row)
 
     with c2:
-        with st.container(border=True):
+        with st.container(border=True, height=760):
             st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("briefcase", "1654ec", 16)}<span>Pengalaman & Pekerjaan</span></div></div>', unsafe_allow_html=True)
             for col in grup_pekerjaan:
                 if col in features:
                     user_input[col] = render_input(col, st, saved_row)
 
     with c3:
-        with st.container(border=True):
+        with st.container(border=True, height=760):
             st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("graduation-cap", "1654ec", 16)}<span>Pelatihan & Aktivitas</span></div></div>', unsafe_allow_html=True)
             for col in grup_pelatihan:
                 if col in features:
