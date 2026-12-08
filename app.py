@@ -8,7 +8,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom CSS: Plus Jakarta Sans + Royal-Blue CRM Dashboard + Iconify SVG icons
+# Custom CSS: Plus Jakarta Sans + Royal-Blue CRM Dashboard + Sidebar Navigation
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
@@ -24,6 +24,32 @@ st.markdown("""
         border-right: 1px solid #eaecf0;
     }
 
+    /* Styling tombol navigasi sidebar agar mirip pill navbar pada referensi */
+    section[data-testid="stSidebar"] div.stButton > button {
+        justify-content: flex-start !important;
+        border-radius: 999px !important;
+        padding: 0.55rem 1rem !important;
+        font-size: 0.88rem !important;
+        font-weight: 500 !important;
+        transition: all 0.15s ease;
+    }
+    section[data-testid="stSidebar"] div.stButton > button[kind="primary"] {
+        background-color: #1654ec !important;
+        border-color: #1654ec !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        box-shadow: 0 4px 12px rgba(22, 84, 236, 0.22);
+    }
+    section[data-testid="stSidebar"] div.stButton > button[kind="secondary"] {
+        background-color: transparent !important;
+        border: 1px solid transparent !important;
+        color: #475467 !important;
+    }
+    section[data-testid="stSidebar"] div.stButton > button[kind="secondary"]:hover {
+        background-color: #f2f4f7 !important;
+        color: #101828 !important;
+    }
+
     .brand-row {
         display: flex;
         align-items: center;
@@ -32,32 +58,6 @@ st.markdown("""
         font-size: 1.05rem;
         font-weight: 700;
         color: #111827;
-    }
-
-    .nav-active {
-        background-color: #1654ec;
-        color: #ffffff;
-        padding: 0.6rem 0.95rem;
-        border-radius: 999px;
-        font-weight: 600;
-        font-size: 0.88rem;
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-        margin-bottom: 0.45rem;
-        box-shadow: 0 4px 12px rgba(22, 84, 236, 0.22);
-    }
-
-    .nav-item {
-        color: #475467;
-        padding: 0.5rem 0.95rem;
-        border-radius: 999px;
-        font-weight: 500;
-        font-size: 0.86rem;
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-        margin-bottom: 0.2rem;
     }
 
     /* Royal Blue Hero Banner */
@@ -237,14 +237,15 @@ st.markdown("""
         margin-bottom: 1rem;
     }
 
-    div.stButton > button[kind="primary"] {
+    /* Tombol utama di area konten */
+    section[data-testid="stMain"] div.stButton > button[kind="primary"] {
         background-color: #1654ec;
         border-color: #1654ec;
         border-radius: 999px;
         font-weight: 600;
         padding: 0.55rem 1.25rem;
     }
-    div.stButton > button[kind="primary"]:hover {
+    section[data-testid="stMain"] div.stButton > button[kind="primary"]:hover {
         background-color: #1244c4;
         border-color: #1244c4;
     }
@@ -267,19 +268,36 @@ defaults = bundle['default_values']
 top_features = bundle.get('top_features', {})
 model_name = bundle.get('model_name', 'Random Forest')
 
-# Sidebar ala CRM Dashboard
+# Inisialisasi state halaman & data input
+if "active_page" not in st.session_state:
+    st.session_state["active_page"] = "Simulasi & Prediksi"
+if "saved_input_df" not in st.session_state:
+    st.session_state["saved_input_df"] = pd.DataFrame([{col: defaults[col] for col in features}])[features]
+if "last_result" not in st.session_state:
+    st.session_state["last_result"] = None
+
+pages = [
+    "Simulasi & Prediksi",
+    "Hasil Prediksi Model",
+    "Ringkasan Data Input",
+    "Analisis Fitur & Model"
+]
+
+# Sidebar Navbar
 with st.sidebar:
-    st.markdown(f"""
+    st.markdown("""
     <div class="brand-row">
         <img src="https://api.iconify.design/ph/sparkle-fill.svg?color=%231654ec" width="24" height="24" />
         <span>BengKod DS</span>
     </div>
-    <div class="nav-active">{icon("home", "ffffff", 16)} <span>Prediksi Peserta</span></div>
-    <div class="nav-item">{icon("database", "667085", 16)} <span>Dataset (25.000)</span></div>
-    <div class="nav-item">{icon("sliders", "667085", 16)} <span>Preprocessing & SMOTE</span></div>
-    <div class="nav-item">{icon("cpu", "667085", 16)} <span>{model_name} (Tuned)</span></div>
-    <div class="nav-item">{icon("bar-chart-2", "667085", 16)} <span>Evaluasi 9 Model</span></div>
     """, unsafe_allow_html=True)
+
+    for page_name in pages:
+        btn_type = "primary" if st.session_state["active_page"] == page_name else "secondary"
+        if st.button(page_name, key=f"nav_{page_name}", type=btn_type, use_container_width=True):
+            st.session_state["active_page"] = page_name
+            st.rerun()
+
     st.divider()
     st.caption("**Pipeline Aktif:**")
     st.caption("Imputer -> StandardScaler & OHE -> SMOTE -> Random Forest")
@@ -340,18 +358,21 @@ grup_pelatihan = [
     'sumber_info', 'akses_lamaran_linkedin', 'sertifikasi_it'
 ]
 
-def render_input(col, container):
+def render_input(col, container, saved_row):
     label = col.replace('_', ' ').title()
+    cur_val = saved_row[col] if col in saved_row else defaults[col]
     if col in num_features:
-        return container.number_input(label=label, value=float(defaults[col]), key=f"crm2_{col}")
+        return container.number_input(label=label, value=float(cur_val), key=f"crm2_{col}")
     options = cat_options.get(col, [str(defaults[col])])
-    default_val = str(defaults[col])
-    default_idx = options.index(default_val) if default_val in options else 0
+    cur_str = str(cur_val)
+    default_idx = options.index(cur_str) if cur_str in options else 0
     return container.selectbox(label=label, options=options, index=default_idx, key=f"crm2_{col}")
 
-tab_pred, tab_insight = st.tabs(["Simulasi & Prediksi", "Analisis Fitur & Model"])
+current_page = st.session_state["active_page"]
 
-with tab_pred:
+# ==================== PAGE 1: SIMULASI & PREDIKSI ====================
+if current_page == "Simulasi & Prediksi":
+    saved_row = st.session_state["saved_input_df"].iloc[0].to_dict()
     user_input = {}
     c1, c2, c3 = st.columns(3, gap="medium")
 
@@ -360,55 +381,76 @@ with tab_pred:
             st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("users", "1654ec", 16)}<span>Demografi & Pendidikan</span></div>{icon("chevron-right", "98a2b3", 15)}</div>', unsafe_allow_html=True)
             for col in grup_demografi:
                 if col in features:
-                    user_input[col] = render_input(col, st)
+                    user_input[col] = render_input(col, st, saved_row)
 
     with c2:
         with st.container(border=True):
             st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("briefcase", "1654ec", 16)}<span>Pengalaman & Pekerjaan</span></div>{icon("chevron-right", "98a2b3", 15)}</div>', unsafe_allow_html=True)
             for col in grup_pekerjaan:
                 if col in features:
-                    user_input[col] = render_input(col, st)
+                    user_input[col] = render_input(col, st, saved_row)
 
     with c3:
         with st.container(border=True):
             st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("graduation-cap", "1654ec", 16)}<span>Pelatihan & Aktivitas</span></div>{icon("chevron-right", "98a2b3", 15)}</div>', unsafe_allow_html=True)
             for col in grup_pelatihan:
                 if col in features:
-                    user_input[col] = render_input(col, st)
+                    user_input[col] = render_input(col, st, saved_row)
 
     for col in features:
         if col not in user_input:
             user_input[col] = defaults[col]
 
     input_df = pd.DataFrame([user_input])[features]
+    st.session_state["saved_input_df"] = input_df
 
     with st.container(border=True):
-        head_l, head_r = st.columns([2.2, 1], vertical_alignment="center")
-        with head_l:
-            st.markdown(f'<div class="card-hdr-left" style="font-weight:600;font-size:1rem;">{icon("sparkles", "1654ec", 17)}<span>Hasil Prediksi Model</span></div>', unsafe_allow_html=True)
-            st.caption("Periksa parameter di atas, lalu tekan tombol untuk menjalankan prediksi.")
-        with head_r:
-            jalankan = st.button("Prediksi Keinginan Pindah Kerja", type="primary", use_container_width=True)
+        act_l, act_r = st.columns([2.2, 1], vertical_alignment="center")
+        with act_l:
+            st.markdown(f'<div class="card-hdr-left" style="font-weight:600;font-size:1rem;">{icon("sparkles", "1654ec", 17)}<span>Jalankan Prediksi</span></div>', unsafe_allow_html=True)
+            st.caption("Setelah menekan tombol, Anda akan diarahkan otomatis ke halaman Hasil Prediksi Model.")
+        with act_r:
+            if st.button("Prediksi Keinginan Pindah Kerja", type="primary", use_container_width=True):
+                pred = int(pipeline.predict(input_df)[0])
+                probas = pipeline.predict_proba(input_df)[0]
+                st.session_state["last_result"] = {
+                    "pred": pred,
+                    "proba_stay": float(probas[0]),
+                    "proba_leave": float(probas[1])
+                }
+                st.session_state["active_page"] = "Hasil Prediksi Model"
+                st.rerun()
 
-        if jalankan:
-            pred = pipeline.predict(input_df)[0]
-            probas = pipeline.predict_proba(input_df)[0]
-            proba_stay, proba_leave = float(probas[0]), float(probas[1])
+# ==================== PAGE 2: HASIL PREDIKSI MODEL ====================
+elif current_page == "Hasil Prediksi Model":
+    with st.container(border=True):
+        st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("sparkles", "1654ec", 16)}<span>Hasil Prediksi Model</span></div></div>', unsafe_allow_html=True)
+
+        res = st.session_state.get("last_result")
+        if res is None:
+            st.info("Belum ada prediksi yang dijalankan. Silakan isi parameter pada halaman Simulasi & Prediksi terlebih dahulu.")
+            if st.button("Ke Halaman Simulasi & Prediksi", type="primary"):
+                st.session_state["active_page"] = "Simulasi & Prediksi"
+                st.rerun()
+        else:
+            pred = res["pred"]
+            proba_stay = res["proba_stay"]
+            proba_leave = res["proba_leave"]
 
             res_l, res_r = st.columns([1.3, 1], gap="large")
             with res_l:
                 if pred == 1:
                     st.markdown(f"""
                     <div class="res-leave">
-                        <strong style="font-size:1.05rem;">Berpotensi Ingin Pindah Kerja</strong><br>
-                        <span style="font-size:0.92rem;">Peserta diprediksi berpotensi mencari pekerjaan baru (probabilitas: <b>{proba_leave*100:.1f}%</b>).</span>
+                        <strong style="font-size:1.1rem;">Berpotensi Ingin Pindah Kerja</strong><br>
+                        <span style="font-size:0.95rem;">Peserta diprediksi berpotensi mencari pekerjaan baru (probabilitas: <b>{proba_leave*100:.1f}%</b>).</span>
                     </div>
                     """, unsafe_allow_html=True)
                 else:
                     st.markdown(f"""
                     <div class="res-stay">
-                        <strong style="font-size:1.05rem;">Cenderung Bertahan (Tidak Pindah)</strong><br>
-                        <span style="font-size:0.92rem;">Peserta diprediksi cenderung bertahan di pekerjaan saat ini (probabilitas pindah: <b>{proba_leave*100:.1f}%</b>).</span>
+                        <strong style="font-size:1.1rem;">Cenderung Bertahan (Tidak Pindah)</strong><br>
+                        <span style="font-size:0.95rem;">Peserta diprediksi cenderung bertahan di pekerjaan saat ini (probabilitas pindah: <b>{proba_leave*100:.1f}%</b>).</span>
                     </div>
                     """, unsafe_allow_html=True)
 
@@ -425,12 +467,37 @@ with tab_pred:
                     'Kelas': ['Bertahan (0)', 'Ingin Pindah (1)'],
                     'Probabilitas': [proba_stay, proba_leave]
                 }).set_index('Kelas')
-                st.bar_chart(prob_df, height=260)
+                st.bar_chart(prob_df, height=280)
 
-        with st.expander("Lihat Ringkasan Data Input"):
-            st.dataframe(input_df, use_container_width=True)
+            b1, b2, _ = st.columns([1, 1, 2])
+            with b1:
+                if st.button("Ubah Input & Prediksi Ulang", type="primary", use_container_width=True):
+                    st.session_state["active_page"] = "Simulasi & Prediksi"
+                    st.rerun()
+            with b2:
+                if st.button("Lihat Ringkasan Data Input", use_container_width=True):
+                    st.session_state["active_page"] = "Ringkasan Data Input"
+                    st.rerun()
 
-with tab_insight:
+# ==================== PAGE 3: RINGKASAN DATA INPUT ====================
+elif current_page == "Ringkasan Data Input":
+    input_df = st.session_state["saved_input_df"]
+    with st.container(border=True):
+        st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("table", "1654ec", 16)}<span>Ringkasan Data Input Peserta</span></div></div>', unsafe_allow_html=True)
+        st.caption("Menampilkan seluruh nilai fitur peserta yang saat ini digunakan untuk prediksi.")
+        st.dataframe(input_df, use_container_width=True)
+
+    with st.container(border=True):
+        st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("list", "1654ec", 16)}<span>Detail Nilai per Fitur</span></div></div>', unsafe_allow_html=True)
+        detail_df = pd.DataFrame({
+            "Fitur": [c.replace("_", " ").title() for c in input_df.columns],
+            "Nama Kolom": input_df.columns.tolist(),
+            "Nilai Input": [str(v) for v in input_df.iloc[0].values]
+        })
+        st.dataframe(detail_df, use_container_width=True, hide_index=True)
+
+# ==================== PAGE 4: ANALISIS FITUR & MODEL ====================
+elif current_page == "Analisis Fitur & Model":
     with st.container(border=True):
         st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("bar-chart-2", "1654ec", 16)}<span>Top 10 Fitur Paling Berpengaruh ({model_name})</span></div></div>', unsafe_allow_html=True)
         if top_features:
