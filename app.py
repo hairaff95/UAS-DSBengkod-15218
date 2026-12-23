@@ -388,6 +388,67 @@ with st.sidebar:
     st.caption("**Pipeline Aktif:**")
     st.caption(" → ".join(pipeline_labels))
 
+GAYA_TABEL_COLAB = """
+<style>
+.colab-grid {
+    overflow: auto;
+    max-height: min(65vh, 620px);
+    border: 1px solid #dce0e3;
+    border-radius: 9px;
+    background: white;
+    color-scheme: light;
+}
+.colab-grid:focus-visible { outline: 2px solid #1654ec; outline-offset: -2px; }
+.colab-grid table.dataframe {
+    width: max-content;
+    min-width: 100%;
+    margin: 0;
+    border: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: #181b20;
+}
+.colab-grid .dataframe :is(th, td) {
+    padding: 10px 15px;
+    height: 42px;
+    box-sizing: border-box;
+    max-width: min(420px, 72vw);
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+    text-align: left;
+    border: 0;
+    border-right: 1px solid #e0e3e6;
+    border-bottom: 1px solid #e0e3e6;
+    background: white;
+    font: inherit;
+}
+.colab-grid .dataframe tr > :last-child { border-right: 0; }
+.colab-grid .dataframe tbody tr:last-child > * { border-bottom: 0; }
+.colab-grid .dataframe thead { position: sticky; top: 0; z-index: 2; }
+.colab-grid .dataframe thead th { font-weight: 600; color: #101318; }
+.colab-grid .dataframe th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 52px;
+    max-width: min(300px, 35vw);
+    color: #47515e;
+    box-shadow: 1px 0 #e0e3e6;
+}
+.colab-grid .dataframe th:first-child,
+.colab-grid .dataframe td { font-variant-numeric: tabular-nums; }
+.colab-grid .dataframe th:first-child { text-align: center; }
+.colab-grid .dataframe thead tr:first-child th:first-child:empty::before { content: "#"; }
+.colab-grid .dataframe tbody tr:hover > * { background: #f3f7fc; }
+@media (max-width: 600px) {
+    .colab-grid .dataframe :is(th, td) { padding: 8px 10px; font-size: 13px; }
+}
+</style>
+"""
+
+
 def tampilkan_output(output):
     data = output.get("data", {})
     if output.get("output_type") == "error":
@@ -397,7 +458,7 @@ def tampilkan_output(output):
     elif "text/html" in data and "<table" in "".join(data["text/html"]):
         html = "".join(data["text/html"])
         table = html[html.index("<table"):html.rindex("</table>") + 8]
-        st.html(f'<div style="overflow-x:auto">{table}</div>')
+        st.html(f'<div class="colab-grid" role="region" aria-label="Tabel hasil Colab" tabindex="0">{table}</div>')
     elif "text/markdown" in data:
         st.markdown("".join(data["text/markdown"]))
     else:
@@ -407,6 +468,7 @@ def tampilkan_output(output):
 
 
 def tampilkan_notebook():
+    st.html(GAYA_TABEL_COLAB)
     st.title("Hasil Running Colab")
     report = model_path.with_name("hasil_colab.ipynb")
     if not report.is_file():
