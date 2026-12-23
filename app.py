@@ -1,6 +1,12 @@
-import streamlit as st
-import pandas as pd
+import base64
+import json
+from html import escape
+from pathlib import Path
+from pickle import UnpicklingError
+
 import joblib
+import pandas as pd
+import streamlit as st
 
 st.set_page_config(
     page_title="Prediksi Keinginan Pindah Kerja",
@@ -258,20 +264,90 @@ st.markdown("""
 def icon(name, color="475467", size=16):
     return f'<img src="https://api.iconify.design/lucide/{name}.svg?color=%23{color}" width="{size}" height="{size}" style="vertical-align:middle;" />'
 
-@st.cache_resource
-def load_model():
-    return joblib.load("model_pindah_kerja.joblib")
+def find_model():
+    project = Path(__file__).resolve().parent
+    filename = "model_pindah_kerja.joblib"
+    shipped_model = project / filename
+    if shipped_model.is_file():
+        return shipped_model
+    runs = [
+        model
+        for folder in ("output_lokal", "output_colab")
+        for model in (project / folder).glob(f"*/{filename}")
+        if model.is_file()
+    ]
+    return max(runs, key=lambda model: model.parent.name, default=None)
 
-bundle = load_model()
+
+@st.cache_resource
+def load_model(path, modified_ns):
+    # modified_ns membuat cache diperbarui saat file model diganti.
+    return joblib.load(path)
+
+
+model_path = find_model()
+if model_path is None:
+    st.error(
+        "Model belum tersedia. Letakkan model_pindah_kerja.joblib di samping app.py "
+        "atau jalankan kembali pelatihan lokal."
+    )
+    st.stop()
+
+model_revision = (model_path, model_path.stat().st_mtime_ns)
+try:
+    bundle = load_model(*model_revision)
+except (OSError, EOFError, ImportError, ValueError, UnpicklingError) as error:
+    st.error(f"Model gagal dimuat. Periksa file model dan versi pustaka. {error}")
+    st.stop()
+
 pipeline = bundle['pipeline']
 features = bundle['features']
 num_features = bundle['num_features']
 cat_options = bundle.get('cat_options', {})
 defaults = bundle['default_values']
+metrics = bundle.get('metrics', {})
+def fmt_pct(key):
+    v = metrics.get(key)
+    return f"{v*100:.2f}%" if v is not None else "-"
+n_test_label = f"{metrics.get('n_test', 0):,} data uji" if metrics.get('n_test') else "-"
 top_features = bundle.get('top_features', {})
-model_name = bundle.get('model_name', 'Random Forest')
+model_name = escape(bundle['model_name'])
+short_model_name = {
+    'Random Forest': 'RF', 'Logistic Regression': 'LR', 'Voting Classifier': 'Voting'
+}.get(model_name, model_name)
+
+steps = pipeline.named_steps
+preprocessor = steps.get("prep", steps.get("preprocessor"))
+transformers = preprocessor.named_transformers_
+numeric_steps = transformers["num"].named_steps
+scaler = numeric_steps.get("scale", numeric_steps.get("scaler", "passthrough"))
+sampler = steps.get("smote", "passthrough")
+classifier = steps["classifier"]
+pipeline_labels = ["Imputasi", "One-hot encoding"]
+if scaler != "passthrough":
+    pipeline_labels.append(type(scaler).__name__)
+if sampler != "passthrough":
+    pipeline_labels.append(type(sampler).__name__)
+if getattr(classifier, "class_weight", None) == "balanced":
+    pipeline_labels.append("Bobot kelas seimbang")
+pipeline_labels.append(bundle["model_name"])
+balance_label = "Bobot kelas" if getattr(classifier, "class_weight", None) == "balanced" else "Validasi"
+if sampler != "passthrough":
+    balance_label = type(sampler).__name__
+
+input_limits = {
+    "indeks_pembangunan_kota": {"max_value": 1.0, "step": 0.01, "format": "%.3f"},
+    "skor_tes_awal": {"max_value": 100.0},
+}
 
 # Inisialisasi state halaman & data input
+if st.session_state.get("model_revision") != model_revision:
+    st.session_state["model_revision"] = model_revision
+    st.session_state.pop("saved_input_df", None)
+    st.session_state.pop("last_result", None)
+    for feature in features:
+        st.session_state.pop(f"crm2_{feature}", None)
+
 if "active_page" not in st.session_state:
     st.session_state["active_page"] = "Simulasi & Prediksi"
 if "saved_input_df" not in st.session_state:
@@ -283,8 +359,14 @@ pages = [
     "Simulasi & Prediksi",
     "Hasil Prediksi Model",
     "Ringkasan Data Input",
-    "Analisis Fitur & Model"
+    "Analisis Fitur & Model",
+    "Hasil Running Colab",
 ]
+
+
+def go_to(page_name):
+    st.session_state["active_page"] = page_name
+
 
 # Sidebar Navbar
 with st.sidebar:
@@ -297,13 +379,56 @@ with st.sidebar:
 
     for page_name in pages:
         btn_type = "primary" if st.session_state["active_page"] == page_name else "secondary"
-        if st.button(page_name, key=f"nav_{page_name}", type=btn_type, use_container_width=True):
-            st.session_state["active_page"] = page_name
-            st.rerun()
+        st.button(
+            page_name, key=f"nav_{page_name}", type=btn_type, width="stretch",
+            on_click=go_to, args=(page_name,),
+        )
 
     st.divider()
     st.caption("**Pipeline Aktif:**")
-    st.caption("Imputer -> StandardScaler & OHE -> SMOTE -> Random Forest")
+    st.caption(" → ".join(pipeline_labels))
+
+def tampilkan_output(output):
+    data = output.get("data", {})
+    if output.get("output_type") == "error":
+        st.error(f"{output.get('ename')} · {output.get('evalue')}")
+    elif "image/png" in data:
+        st.image(base64.b64decode("".join(data["image/png"])))
+    elif "text/html" in data and "<table" in "".join(data["text/html"]):
+        html = "".join(data["text/html"])
+        table = html[html.index("<table"):html.rindex("</table>") + 8]
+        st.html(f'<div style="overflow-x:auto">{table}</div>')
+    elif "text/markdown" in data:
+        st.markdown("".join(data["text/markdown"]))
+    else:
+        text = "".join(output.get("text", data.get("text/plain", ""))).strip()
+        if text:
+            st.code(text, language=None)
+
+
+def tampilkan_notebook():
+    st.title("Hasil Running Colab")
+    report = model_path.with_name("hasil_colab.ipynb")
+    if not report.is_file():
+        st.info("Tambahkan hasil_colab.ipynb dari ZIP ekspor Colab di folder yang sama dengan model.")
+        return
+    notebook = json.loads(report.read_text(encoding="utf-8"))
+    st.download_button("Unduh notebook beserta hasil", report.read_bytes(), file_name=report.name)
+    for cell in notebook["cells"]:
+        source = "".join(cell["source"])
+        if cell["cell_type"] == "markdown":
+            st.markdown(source)
+        elif cell["cell_type"] == "code":
+            with st.container(border=True):
+                st.caption(f"[{cell.get('execution_count') or ' '}]")
+                st.code(source, language="python", line_numbers=True)
+                for output in cell.get("outputs", []):
+                    tampilkan_output(output)
+
+
+if st.session_state["active_page"] == "Hasil Running Colab":
+    tampilkan_notebook()
+    st.stop()
 
 # Royal Blue Hero Banner
 st.markdown(f"""
@@ -321,12 +446,12 @@ st.markdown(f"""
         <div>
             <h1 class="hero-title">Prediksi Keinginan Pindah Kerja.</h1>
             <p class="hero-sub">Analisis potensi retensi dan perpindahan kerja peserta pelatihan secara interaktif.</p>
-            <div class="hero-remind">{icon("clock", "e0e7ff", 14)} Model terbaik terpilih dari 9 skenario evaluasi (F1-Score: 0.7910)</div>
+            <div class="hero-remind">{icon("clock", "e0e7ff", 14)} Model terpilih melalui cross-validation · F1 uji {fmt_pct("f1")}</div>
         </div>
         <div class="quick-actions">
             <div class="qa-item"><div class="qa-circle">{icon("database", "ffffff", 16)}</div><span>EDA</span></div>
             <div class="qa-item"><div class="qa-circle">{icon("filter", "ffffff", 16)}</div><span>Clean</span></div>
-            <div class="qa-item"><div class="qa-circle">{icon("scale", "ffffff", 16)}</div><span>SMOTE</span></div>
+            <div class="qa-item"><div class="qa-circle">{icon("scale", "ffffff", 16)}</div><span>{balance_label}</span></div>
             <div class="qa-item"><div class="qa-circle">{icon("sliders", "ffffff", 16)}</div><span>Tuning</span></div>
             <div class="qa-item"><div class="qa-circle">{icon("check-circle", "ffffff", 16)}</div><span>Deploy</span></div>
         </div>
@@ -337,15 +462,15 @@ st.markdown(f"""
 # 5 KPI Cards di bawah Banner
 k1, k2, k3, k4, k5 = st.columns(5, gap="small")
 with k1:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Model Terbaik</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("cpu", "101828", 18)} <span>RF</span></div><span class="kpi-delta">Tuned</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Model Terpilih</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("cpu", "101828", 18)} <span>{short_model_name}</span></div><span class="kpi-delta">Tuned</span></div></div>', unsafe_allow_html=True)
 with k2:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Accuracy</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("check-square", "101828", 18)} <span>89.96%</span></div><span class="kpi-delta">5.000 uji</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Accuracy</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("check-square", "101828", 18)} <span>{fmt_pct("accuracy")}</span></div><span class="kpi-delta">{n_test_label}</span></div></div>', unsafe_allow_html=True)
 with k3:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Precision</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("target", "101828", 18)} <span>82.68%</span></div><span class="kpi-delta">Kelas 1</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Precision</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("target", "101828", 18)} <span>{fmt_pct("precision")}</span></div><span class="kpi-delta">Kelas 1</span></div></div>', unsafe_allow_html=True)
 with k4:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Recall</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("activity", "101828", 18)} <span>75.82%</span></div><span class="kpi-delta">Kelas 1</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>Recall</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("activity", "101828", 18)} <span>{fmt_pct("recall")}</span></div><span class="kpi-delta">Kelas 1</span></div></div>', unsafe_allow_html=True)
 with k5:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>F1-Score</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("award", "101828", 18)} <span>79.10%</span></div><span class="kpi-delta">Utama</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-top"><span>F1-Score</span></div><div class="kpi-bottom"><div class="kpi-left">{icon("award", "101828", 18)} <span>{fmt_pct("f1")}</span></div><span class="kpi-delta">Utama</span></div></div>', unsafe_allow_html=True)
 
 grup_demografi = [
     'kode_kota', 'indeks_pembangunan_kota', 'jarak_rumah_ke_kantor_km',
@@ -365,11 +490,31 @@ def render_input(col, container, saved_row):
     label = col.replace('_', ' ').title()
     cur_val = saved_row[col] if col in saved_row else defaults[col]
     if col in num_features:
-        return container.number_input(label=label, value=float(cur_val), key=f"crm2_{col}")
+        return container.number_input(
+            label=label, min_value=0.0, value=float(cur_val), key=f"crm2_{col}",
+            **input_limits.get(col, {}),
+        )
     options = cat_options.get(col, [str(defaults[col])])
     cur_str = str(cur_val)
     default_idx = options.index(cur_str) if cur_str in options else 0
     return container.selectbox(label=label, options=options, index=default_idx, key=f"crm2_{col}")
+
+
+def predict_current_input():
+    saved_row = st.session_state["saved_input_df"].iloc[0]
+    row = {col: st.session_state.get(f"crm2_{col}", saved_row[col]) for col in features}
+    input_df = pd.DataFrame([row], columns=features)
+    predictions = pipeline.predict(input_df)
+    probabilities = pipeline.predict_proba(input_df)[0]
+    by_class = dict(zip(pipeline.classes_, probabilities, strict=True))
+    st.session_state["saved_input_df"] = input_df
+    st.session_state["last_result"] = {
+        "pred": int(predictions[0]),
+        "proba_stay": float(by_class[0]),
+        "proba_leave": float(by_class[1]),
+    }
+    go_to("Hasil Prediksi Model")
+
 
 current_page = st.session_state["active_page"]
 
@@ -405,6 +550,8 @@ if current_page == "Simulasi & Prediksi":
             user_input[col] = defaults[col]
 
     input_df = pd.DataFrame([user_input])[features]
+    if not input_df.equals(st.session_state["saved_input_df"]):
+        st.session_state["last_result"] = None
     st.session_state["saved_input_df"] = input_df
 
     with st.container(border=True):
@@ -413,16 +560,10 @@ if current_page == "Simulasi & Prediksi":
             st.markdown(f'<div class="card-hdr-left" style="font-weight:600;font-size:1rem;">{icon("sparkles", "1654ec", 17)}<span>Jalankan Prediksi</span></div>', unsafe_allow_html=True)
             st.caption("Setelah menekan tombol, Anda akan diarahkan otomatis ke halaman Hasil Prediksi Model.")
         with act_r:
-            if st.button("Prediksi Keinginan Pindah Kerja", type="primary", use_container_width=True):
-                pred = int(pipeline.predict(input_df)[0])
-                probas = pipeline.predict_proba(input_df)[0]
-                st.session_state["last_result"] = {
-                    "pred": pred,
-                    "proba_stay": float(probas[0]),
-                    "proba_leave": float(probas[1])
-                }
-                st.session_state["active_page"] = "Hasil Prediksi Model"
-                st.rerun()
+            st.button(
+                "Prediksi Keinginan Pindah Kerja", type="primary", width="stretch",
+                on_click=predict_current_input,
+            )
 
 # ==================== PAGE 2: HASIL PREDIKSI MODEL ====================
 elif current_page == "Hasil Prediksi Model":
@@ -432,9 +573,10 @@ elif current_page == "Hasil Prediksi Model":
         res = st.session_state.get("last_result")
         if res is None:
             st.info("Belum ada prediksi yang dijalankan. Silakan isi parameter pada halaman Simulasi & Prediksi terlebih dahulu.")
-            if st.button("Ke Halaman Simulasi & Prediksi", type="primary"):
-                st.session_state["active_page"] = "Simulasi & Prediksi"
-                st.rerun()
+            st.button(
+                "Ke Halaman Simulasi & Prediksi", type="primary",
+                on_click=go_to, args=("Simulasi & Prediksi",),
+            )
         else:
             pred = res["pred"]
             proba_stay = res["proba_stay"]
@@ -474,13 +616,15 @@ elif current_page == "Hasil Prediksi Model":
 
             b1, b2, _ = st.columns([1, 1, 2])
             with b1:
-                if st.button("Ubah Input & Prediksi Ulang", type="primary", use_container_width=True):
-                    st.session_state["active_page"] = "Simulasi & Prediksi"
-                    st.rerun()
+                st.button(
+                    "Ubah Input & Prediksi Ulang", type="primary", width="stretch",
+                    on_click=go_to, args=("Simulasi & Prediksi",),
+                )
             with b2:
-                if st.button("Lihat Ringkasan Data Input", use_container_width=True):
-                    st.session_state["active_page"] = "Ringkasan Data Input"
-                    st.rerun()
+                st.button(
+                    "Lihat Ringkasan Data Input", width="stretch",
+                    on_click=go_to, args=("Ringkasan Data Input",),
+                )
 
 # ==================== PAGE 3: RINGKASAN DATA INPUT ====================
 elif current_page == "Ringkasan Data Input":
@@ -488,7 +632,7 @@ elif current_page == "Ringkasan Data Input":
     with st.container(border=True):
         st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("table", "1654ec", 16)}<span>Ringkasan Data Input Peserta</span></div></div>', unsafe_allow_html=True)
         st.caption("Menampilkan seluruh nilai fitur peserta yang saat ini digunakan untuk prediksi.")
-        st.dataframe(input_df, use_container_width=True)
+        st.dataframe(input_df, width="stretch")
 
     with st.container(border=True):
         st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("list", "1654ec", 16)}<span>Detail Nilai per Fitur</span></div></div>', unsafe_allow_html=True)
@@ -497,7 +641,7 @@ elif current_page == "Ringkasan Data Input":
             "Nama Kolom": input_df.columns.tolist(),
             "Nilai Input": [str(v) for v in input_df.iloc[0].values]
         })
-        st.dataframe(detail_df, use_container_width=True, hide_index=True)
+        st.dataframe(detail_df, width="stretch", hide_index=True)
 
 # ==================== PAGE 4: ANALISIS FITUR & MODEL ====================
 elif current_page == "Analisis Fitur & Model":
@@ -506,7 +650,7 @@ elif current_page == "Analisis Fitur & Model":
         if top_features:
             fi_df = pd.DataFrame({
                 'Fitur': list(top_features.keys()),
-                'Importance': list(top_features.values())
+                'Penurunan F1': list(top_features.values())
             }).set_index('Fitur')
             st.bar_chart(fi_df, height=360)
 
