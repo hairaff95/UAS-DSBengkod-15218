@@ -335,9 +335,19 @@ balance_label = "Bobot kelas" if getattr(classifier, "class_weight", None) == "b
 if sampler != "passthrough":
     balance_label = type(sampler).__name__
 
+# Batas simulasi mengikuti skala fitur dan rentang data UAS.
+# Nilai 21 dan 5 mewakili kategori >20 dan >4 pada preprocessing.
 input_limits = {
-    "indeks_pembangunan_kota": {"max_value": 1.0, "step": 0.01, "format": "%.3f"},
-    "skor_tes_awal": {"max_value": 100.0},
+    "indeks_pembangunan_kota": (1, 0.001, "%.3f"),
+    "jarak_rumah_ke_kantor_km": (60, 0.1, "%.1f"),
+    "lama_pengalaman_thn": (21, 0.5, "%.1f"),
+    "jeda_pindah_kerja_thn": (5, 1, "%d"),
+    "skor_kepuasan_kerja": (100, 0.1, "%.1f"),
+    "persentase_kenaikan_gaji": (20, 0.01, "%.2f"),
+    "estimasi_gaji_bulanan_juta": (44, 0.001, "%.3f"),
+    "jam_pelatihan": (4200, 1, "%d"),
+    "skor_tes_awal": (100, 0.1, "%.1f"),
+    "jumlah_modul_selesai": (44, 1, "%d"),
 }
 
 # Inisialisasi state halaman & data input
@@ -475,6 +485,7 @@ def tampilkan_notebook():
         st.info("Tambahkan hasil_colab.ipynb dari ZIP ekspor Colab di folder yang sama dengan model.")
         return
     notebook = json.loads(report.read_text(encoding="utf-8"))
+    st.caption("Laporan publik memuat hasil agregat. Contoh baris peserta dan log akses Drive telah disisihkan.")
     st.download_button("Unduh notebook beserta hasil", report.read_bytes(), file_name=report.name)
     for cell in notebook["cells"]:
         source = "".join(cell["source"])
@@ -552,9 +563,14 @@ def render_input(col, container, saved_row):
     label = col.replace('_', ' ').title()
     cur_val = saved_row[col] if col in saved_row else defaults[col]
     if col in num_features:
+        batas, langkah, pola = input_limits[col]
+        tipe = int if pola == "%d" else float
+        petunjuk = {"lama_pengalaman_thn": " Masukkan 21 untuk lebih dari 20 tahun.",
+                    "jeda_pindah_kerja_thn": " Masukkan 5 untuk lebih dari 4 tahun."}
         return container.number_input(
-            label=label, min_value=0.0, value=float(cur_val), key=f"crm2_{col}",
-            **input_limits.get(col, {}),
+            label=label, min_value=tipe(0), max_value=tipe(batas), value=tipe(cur_val),
+            key=f"crm2_{col}", step=langkah, format=pola,
+            help=f"Rentang simulasi 0–{batas}." + petunjuk.get(col, ""),
         )
     options = cat_options.get(col, [str(defaults[col])])
     cur_str = str(cur_val)
@@ -565,6 +581,13 @@ def render_input(col, container, saved_row):
 def predict_current_input():
     saved_row = st.session_state["saved_input_df"].iloc[0]
     row = {col: st.session_state.get(f"crm2_{col}", saved_row[col]) for col in features}
+    for col in num_features:
+        batas, _, pola = input_limits[col]
+        nilai = row[col]
+        if nilai is None or not 0 <= nilai <= batas or (pola == "%d" and not float(nilai).is_integer()):
+            st.session_state["last_result"] = None
+            st.session_state["input_error"] = f"Periksa {col.replace('_', ' ')}. Rentang simulasi 0–{batas}."
+            return
     input_df = pd.DataFrame([row], columns=features)
     predictions = pipeline.predict(input_df)
     probabilities = pipeline.predict_proba(input_df)[0]
@@ -583,6 +606,9 @@ current_page = st.session_state["active_page"]
 # ==================== PAGE 1: SIMULASI & PREDIKSI ====================
 if current_page == "Simulasi & Prediksi":
     saved_row = st.session_state["saved_input_df"].iloc[0].to_dict()
+    if pesan := st.session_state.pop("input_error", None):
+        st.error(pesan)
+    st.caption("Arahkan kursor ke tanda tanya untuk melihat batas simulasi. Gunakan 21 untuk pengalaman di atas 20 tahun dan 5 untuk jeda di atas 4 tahun.")
     user_input = {}
     c1, c2, c3 = st.columns(3, gap="medium")
 
@@ -707,6 +733,23 @@ elif current_page == "Ringkasan Data Input":
 
 # ==================== PAGE 4: ANALISIS FITUR & MODEL ====================
 elif current_page == "Analisis Fitur & Model":
+    with st.container(border=True):
+        st.subheader("Mengapa model ini dipilih?")
+        st.write(f"**{model_name}** meraih rata-rata F1 validasi silang tertinggi di antara tiga model utama setelah GridSearchCV. "
+                 "Simulasi dilakukan sebelum peserta mengajukan resign. Fitur status pengajuan resign yang tersedia pada Direct Modeling dikeluarkan agar tidak membocorkan informasi tersebut.")
+        report = model_path.with_name("hasil_colab.ipynb")
+        if report.is_file():
+            ringkas = json.loads(report.read_text(encoding="utf-8"))["metadata"].get("evaluasi_uas")
+            if ringkas and ringkas["model"] == model_name and abs(ringkas["f1"] - metrics["f1"]) < 1e-8:
+                kiri, kanan = st.columns(2)
+                kiri.metric("F1 validasi silang · 5 fold", f"{ringkas['cv']:.2%}")
+                kanan.metric("F1 uji · model aplikasi", fmt_pct("f1"))
+                st.markdown("**Eksperimen lanjutan pada data uji yang sama**")
+                st.dataframe(pd.DataFrame(ringkas["tambahan"]), hide_index=True, width="stretch",
+                             column_config={k: st.column_config.NumberColumn(format="%.2f%%")
+                                            for k in ("Accuracy", "Precision", "Recall", "F1")})
+                st.caption("RF awal adalah model aplikasi. Perbandingan lanjutan bersifat eksploratif karena data uji sudah digunakan sebelumnya. Konfirmasi pada data baru diperlukan sebelum mengganti model.")
+
     with st.container(border=True):
         st.markdown(f'<div class="card-hdr"><div class="card-hdr-left">{icon("bar-chart-2", "1654ec", 16)}<span>Top 10 Fitur Paling Berpengaruh ({model_name})</span></div></div>', unsafe_allow_html=True)
         if top_features:
